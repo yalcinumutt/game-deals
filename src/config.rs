@@ -10,6 +10,7 @@ pub struct Config {
     pub host: String,
     pub port: u16,
     pub cheapshark_base_url: String,
+    pub cheapshark_user_agent: String,
 }
 
 impl Config {
@@ -23,6 +24,9 @@ impl Config {
                 .context("PORT must be a valid port number")?,
             cheapshark_base_url: env::var("CHEAPSHARK_BASE_URL")
                 .unwrap_or_else(|_| DEFAULT_CHEAPSHARK_URL.into()),
+            // CheapShark asks for a descriptive User-Agent, ideally with a contact.
+            cheapshark_user_agent: env::var("CHEAPSHARK_USER_AGENT")
+                .unwrap_or_else(|_| concat!("game-deals/", env!("CARGO_PKG_VERSION")).into()),
         })
     }
 }

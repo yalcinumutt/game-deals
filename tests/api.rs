@@ -1,50 +1,9 @@
-use axum::{
-    Router,
-    body::Body,
-    http::{Method, Request, StatusCode},
-};
-use game_deals::{AppState, app, cheapshark::CheapSharkClient};
-use http_body_util::BodyExt;
+mod common;
+
+use axum::http::{Method, StatusCode};
+use common::{call, router, router_without_db};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use tower::ServiceExt;
-use wiremock::{
-    Mock, MockServer, ResponseTemplate,
-    matchers::{method, path, query_param},
-};
-
-fn router(db: PgPool, cheapshark_url: &str) -> Router {
-    app(AppState {
-        db,
-        cheapshark: CheapSharkClient::new(cheapshark_url),
-    })
-}
-
-/// Router for tests that never touch the database.
-fn router_without_db(cheapshark_url: &str) -> Router {
-    let db = PgPool::connect_lazy("postgres://unused@localhost/unused").unwrap();
-    router(db, cheapshark_url)
-}
-
-async fn call(app: &Router, method: Method, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
-    let mut req = Request::builder().method(method).uri(uri);
-    let body = match body {
-        Some(json) => {
-            req = req.header("content-type", "application/json");
-            Body::from(json.to_string())
-        }
-        None => Body::empty(),
-    };
-    let res = app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
-    let status = res.status();
-    let bytes = res.into_body().collect().await.unwrap().to_bytes();
-    let value = if bytes.is_empty() {
-        Value::Null
-    } else {
-        serde_json::from_slice(&bytes).unwrap()
-    };
-    (status, value)
-}
 
 fn sample() -> Value {
     json!({
@@ -70,70 +29,6 @@ async fn openapi_spec_is_served() {
     let (status, body) = call(&app, Method::GET, "/api-docs/openapi.json", None).await;
     assert_eq!(status, StatusCode::OK);
     assert!(body["paths"]["/deals/{id}"].is_object());
-}
-
-#[tokio::test]
-async fn live_deals_are_normalised() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/deals"))
-        .and(query_param("storeID", "2"))
-        .and(query_param("upperPrice", "10"))
-        .and(query_param("pageSize", "1"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
-            "internalName": "X",
-            "title": "Some Game",
-            "metacriticLink": "/game/pc/some-game",
-            "dealID": "abc",
-            "storeID": "2",
-            "gameID": "1",
-            "salePrice": "4.99",
-            "normalPrice": "19.99",
-            "isOnSale": "1",
-            "dealRating": "9.1",
-            "thumb": "https://example.com/t.jpg"
-        }])))
-        .mount(&server)
-        .await;
-
-    let app = router_without_db(&server.uri());
-    let (status, body) = call(
-        &app,
-        Method::GET,
-        "/deals/live?storeId=2&upperPrice=10&pageSize=1",
-        None,
-    )
-    .await;
-
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        body,
-        json!([{
-            "dealId": "abc",
-            "storeId": 2,
-            "title": "Some Game",
-            "metacriticLink": "https://www.metacritic.com/game/pc/some-game",
-            "isOnSale": true,
-            "thumbnail": "https://example.com/t.jpg",
-            "dealRating": 9.1,
-            "salePrice": 4.99,
-            "normalPrice": 19.99
-        }])
-    );
-}
-
-#[tokio::test]
-async fn live_deals_upstream_failure_is_502() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .respond_with(ResponseTemplate::new(500))
-        .mount(&server)
-        .await;
-
-    let app = router_without_db(&server.uri());
-    let (status, body) = call(&app, Method::GET, "/deals/live", None).await;
-    assert_eq!(status, StatusCode::BAD_GATEWAY);
-    assert_eq!(body["code"], "upstream_error");
 }
 
 #[tokio::test]
@@ -213,4 +108,21 @@ async fn crud_lifecycle(db: PgPool) {
     assert_eq!(body["code"], "not_found");
     let (status, _) = call(&app, Method::DELETE, &format!("/deals/{id}"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn malformed_requests_use_the_json_error_format() {
+    let app = router_without_db("http://unused.invalid");
+
+    let (status, body) = call(&app, Method::GET, "/deals/not-a-number", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "bad_request");
+
+    let (status, body) = call(&app, Method::GET, "/deals?limit=abc", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "bad_request");
+
+    let (status, body) = call(&app, Method::POST, "/deals", Some(json!({"title": "x"}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "bad_request");
 }

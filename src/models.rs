@@ -106,31 +106,3 @@ pub struct DealPage {
     pub limit: i64,
     pub offset: i64,
 }
-
-/// Query parameters for fetching live deals from CheapShark.
-#[derive(Debug, Deserialize, IntoParams)]
-#[serde(rename_all = "camelCase")]
-#[into_params(parameter_in = Query, rename_all = "camelCase")]
-pub struct LiveQuery {
-    /// CheapShark store id (default 1 = Steam).
-    pub store_id: Option<u32>,
-    /// Maximum sale price (default 15).
-    pub upper_price: Option<u32>,
-    /// Number of deals to return, 1-60 (default 15).
-    pub page_size: Option<u32>,
-}
-
-/// A deal fetched live from CheapShark.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LiveDeal {
-    pub deal_id: String,
-    pub store_id: u32,
-    pub title: String,
-    pub metacritic_link: Option<String>,
-    pub is_on_sale: bool,
-    pub thumbnail: String,
-    pub deal_rating: f64,
-    pub sale_price: f64,
-    pub normal_price: f64,
-}

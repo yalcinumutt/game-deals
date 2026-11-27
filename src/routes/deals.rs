@@ -1,27 +1,11 @@
-use axum::{
-    Json,
-    extract::{Path, Query, State},
-    http::StatusCode,
-};
-use serde::Serialize;
-use utoipa::ToSchema;
+use axum::{Json, extract::State, http::StatusCode};
 
 use crate::{
     AppState,
     error::{AppError, ErrorBody},
-    models::{Deal, DealPage, ListQuery, LiveDeal, LiveQuery, NewDeal, UpdateDeal},
+    extract::{ApiJson, ApiPath, ApiQuery},
+    models::{Deal, DealPage, ListQuery, NewDeal, UpdateDeal},
 };
-
-#[derive(Serialize, ToSchema)]
-pub struct Health {
-    pub status: &'static str,
-}
-
-/// Liveness check.
-#[utoipa::path(get, path = "/health", responses((status = 200, body = Health)))]
-pub async fn health() -> Json<Health> {
-    Json(Health { status: "ok" })
-}
 
 /// List stored deals.
 #[utoipa::path(
@@ -30,7 +14,7 @@ pub async fn health() -> Json<Health> {
 )]
 pub async fn list(
     State(state): State<AppState>,
-    Query(query): Query<ListQuery>,
+    ApiQuery(query): ApiQuery<ListQuery>,
 ) -> Result<Json<DealPage>, AppError> {
     let (limit, offset) = (query.limit(), query.offset());
 
@@ -62,21 +46,6 @@ pub async fn list(
     }))
 }
 
-/// Fetch current deals live from CheapShark.
-#[utoipa::path(
-    get, path = "/deals/live", params(LiveQuery),
-    responses(
-        (status = 200, body = Vec<LiveDeal>),
-        (status = 502, description = "CheapShark failed", body = ErrorBody),
-    )
-)]
-pub async fn live(
-    State(state): State<AppState>,
-    Query(query): Query<LiveQuery>,
-) -> Result<Json<Vec<LiveDeal>>, AppError> {
-    Ok(Json(state.cheapshark.deals(&query).await?))
-}
-
 /// Create a deal.
 #[utoipa::path(
     post, path = "/deals", request_body = NewDeal,
@@ -87,7 +56,7 @@ pub async fn live(
 )]
 pub async fn create(
     State(state): State<AppState>,
-    Json(new): Json<NewDeal>,
+    ApiJson(new): ApiJson<NewDeal>,
 ) -> Result<(StatusCode, Json<Deal>), AppError> {
     new.validate()?;
 
@@ -114,7 +83,7 @@ pub async fn create(
 )]
 pub async fn get_one(
     State(state): State<AppState>,
-    Path(id): Path<i64>,
+    ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Deal>, AppError> {
     sqlx::query_as::<_, Deal>(
         "SELECT id, title, metacritic_link, is_on_sale, thumbnail, deal_rating
@@ -135,8 +104,8 @@ pub async fn get_one(
 )]
 pub async fn replace(
     State(state): State<AppState>,
-    Path(id): Path<i64>,
-    Json(new): Json<NewDeal>,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(new): ApiJson<NewDeal>,
 ) -> Result<Json<Deal>, AppError> {
     new.validate()?;
 
@@ -167,8 +136,8 @@ pub async fn replace(
 )]
 pub async fn update(
     State(state): State<AppState>,
-    Path(id): Path<i64>,
-    Json(patch): Json<UpdateDeal>,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(patch): ApiJson<UpdateDeal>,
 ) -> Result<Json<Deal>, AppError> {
     patch.validate()?;
 
@@ -202,7 +171,7 @@ pub async fn update(
 )]
 pub async fn remove(
     State(state): State<AppState>,
-    Path(id): Path<i64>,
+    ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, AppError> {
     let result = sqlx::query("DELETE FROM deals WHERE id = $1")
         .bind(id)

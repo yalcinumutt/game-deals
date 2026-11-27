@@ -28,7 +28,7 @@ async fn main() -> Result<()> {
 
     let state = AppState {
         db,
-        cheapshark: CheapSharkClient::new(config.cheapshark_base_url),
+        cheapshark: CheapSharkClient::new(config.cheapshark_base_url, config.cheapshark_user_agent),
     };
 
     let addr = format!("{}:{}", config.host, config.port);
