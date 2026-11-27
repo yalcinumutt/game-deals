@@ -4,13 +4,39 @@ Small Rust (axum + sqlx) API for stored and live game deals. Live data comes fro
 
 ## Run
 
+Two processes: the Rust API (port 3000) and the web app (port 5173). `make` runs both:
+
+```bash
+make install    # once: web dependencies
+make dev        # API + web together, Ctrl-C stops both
+make help       # all commands (api, web, test, lint, build, start, check, clean)
+```
+
 ```bash
 cp .env.example .env        # set DATABASE_URL
 createdb game_deals
 cargo run                   # migrations run on startup
 ```
 
-Interactive docs: <http://localhost:3000/docs> (spec at `/api-docs/openapi.json`).
+Interactive API docs: <http://localhost:3000/docs> (spec at `/api-docs/openapi.json`).
+
+### Web app (`web/`)
+
+TanStack Start (React, SSR) with TanStack Router and Query. Pages call the Rust API through server functions, so browsers never talk to it directly (no CORS, and `API_URL` stays private).
+
+```bash
+cd web
+pnpm install
+pnpm dev                    # http://localhost:5173
+```
+
+`API_URL` defaults to `http://127.0.0.1:3000` (see `web/.env.example`). For production:
+
+```bash
+pnpm build && pnpm start    # serves on :3001
+```
+
+Pages: deals browser with filters (`/`), game prices and price alerts (`/games/{id}`), search (`/search?q=`), alert management (`/alerts`).
 
 ## API
 

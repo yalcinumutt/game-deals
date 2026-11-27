@@ -82,7 +82,7 @@ pub struct LiveDealsQuery {
     pub page_size: Option<u32>,
     /// Sort criterion (default `DealRating`).
     pub sort_by: Option<SortBy>,
-    /// Sort descending.
+    /// Reverse the default order of `sortBy` (best first; Price and Title run lowest/A-Z first).
     pub desc: Option<bool>,
     /// Only deals priced above this value (USD).
     pub lower_price: Option<u32>,
