@@ -1,69 +1,45 @@
-# game-deals
+# Game Deals
 
-This application is generated using [LoopBack 4 CLI](https://loopback.io/doc/en/lb4/Command-line-interface.html) with the
-[initial project layout](https://loopback.io/doc/en/lb4/Loopback-application-layout.html).
+Small Rust (axum + sqlx) API for stored and live game deals. Live data comes from [CheapShark](https://apidocs.cheapshark.com/).
 
-## Install dependencies
+## Run
 
-By default, dependencies were installed when this application was generated.
-Whenever dependencies in `package.json` are changed, run the following command:
-
-```sh
-yarn install
+```bash
+cp .env.example .env        # set DATABASE_URL
+createdb game_deals
+cargo run                   # migrations run on startup
 ```
 
-## Run the application
+Interactive docs: <http://localhost:3000/docs> (spec at `/api-docs/openapi.json`).
 
-```sh
-yarn start
+## API
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/health` | Liveness check |
+| GET | `/deals` | Stored deals. Query: `limit` (1-100), `offset`, `isOnSale`. Returns `{items,total,limit,offset}` |
+| POST | `/deals` | Create (201) |
+| GET | `/deals/{id}` | Fetch one |
+| PUT | `/deals/{id}` | Replace |
+| PATCH | `/deals/{id}` | Partial update |
+| DELETE | `/deals/{id}` | Delete (204) |
+| GET | `/deals/live` | Live CheapShark deals. Query: `storeId` (1), `upperPrice` (15), `pageSize` (15) |
+
+Errors are `{"code": "...", "message": "..."}` with 400 / 404 / 502 / 500.
+
+## Test
+
+Tests need a Postgres server they can create databases on (`sqlx::test`):
+
+```bash
+DATABASE_URL=postgres://localhost/postgres cargo test
 ```
 
-You can also run `node .` to skip the build step.
+## Docker
 
-Open http://127.0.0.1:3000 in your browser.
-
-## Rebuild the project
-
-To incrementally build the project:
-
-```sh
-yarn run build
+```bash
+docker build -t game-deals .
+docker run -p 3000:3000 -e DATABASE_URL=... game-deals
 ```
 
-To force a full build by cleaning up cached artifacts:
-
-```sh
-yarn run rebuild
-```
-
-## Fix code style and formatting issues
-
-```sh
-yarn run lint
-```
-
-To automatically fix such issues:
-
-```sh
-yarn run lint:fix
-```
-
-## Other useful commands
-
-- `yarn run migrate`: Migrate database schemas for models
-- `yarn run openapi-spec`: Generate OpenAPI spec into a file
-- `yarn run docker:build`: Build a Docker image for this application
-- `yarn run docker:run`: Run this application inside a Docker container
-
-## Tests
-
-```sh
-yarn test
-```
-
-## What's next
-
-Please check out [LoopBack 4 documentation](https://loopback.io/doc/en/lb4/) to
-understand how you can continue to add features to this application.
-
-[![LoopBack](https://github.com/loopbackio/loopback-next/raw/master/docs/site/imgs/branding/Powered-by-LoopBack-Badge-(blue)-@2x.png)](http://loopback.io/)
+> The schema is new (`migrations/`). It is not compatible with the table the old LoopBack app auto-created, so use a fresh database.
